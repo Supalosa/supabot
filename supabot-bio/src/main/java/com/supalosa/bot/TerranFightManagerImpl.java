@@ -16,6 +16,7 @@ import com.supalosa.bot.production.UnitTypeRequest;
 import com.supalosa.bot.awareness.Army;
 import com.supalosa.bot.awareness.MapAwareness;
 import com.supalosa.bot.awareness.RegionData;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.task.Task;
 import com.supalosa.bot.task.TaskWithUnits;
 import com.supalosa.bot.task.army.*;
@@ -224,6 +225,9 @@ public class TerranFightManagerImpl implements FightManager, ArmyTaskListener {
         Optional<Point2d> harassPosition;
 
         boolean defenceNeedsAssistance = false;
+        String reason = "Reserve predicted to lose near home";
+        FightPerformance prediction = reserveArmy.predictFightAgainst(virtualAttackingArmy);
+        boolean strongerEconomy = agentWithData.enemyAwareness().isMyEconomyStronger();
 
         if (nearestEnemy.isPresent() && agentWithData.mapAwareness().shouldDefendLocation(nearestEnemy.get())) {
             // Enemy detected near our base, attack them.
@@ -231,15 +235,12 @@ public class TerranFightManagerImpl implements FightManager, ArmyTaskListener {
             onLocationAttacked(nearestEnemy.get(), agentWithData);
         }
 
-        if (virtualAttackingArmy.size() > 0) {
-            FightPerformance predictedOutcome = reserveArmy.predictFightAgainst(virtualAttackingArmy);
-            if (defenceRetreatPosition.isPresent() && predictedOutcome == FightPerformance.BADLY_LOSING) {
-                // Defending army needs help.
-                attackPosition = defenceRetreatPosition;
-                defenceNeedsAssistance = true;
-                // This stops the defending army from mindlessly running to fight.
-                defenceRetreatPosition = Optional.empty();
-            }
+        if (virtualAttackingArmy.size() > 0 && defenceRetreatPosition.isPresent()
+                && prediction == FightPerformance.BADLY_LOSING) {
+            // Redirect the attacking army and keep the reserve behind the ramp.
+            attackPosition = defenceRetreatPosition;
+            defenceNeedsAssistance = true;
+            defenceRetreatPosition = Optional.empty();
         }
         if (defenceRetreatPosition.isEmpty()) {
             // If there's nothing to defend, or we think we're gonna lose, fall back to the top of the ramp.
@@ -268,25 +269,28 @@ public class TerranFightManagerImpl implements FightManager, ArmyTaskListener {
 
             // Moderate the attack with checking if we could win a fight or not. If not, stay home and expand our territory.
             // Also expand our territory if there's nothing to attack.
-            FightPerformance predictedFightPerformance = attackingArmy.predictFightAgainst(agentWithData.enemyAwareness().getOverallEnemyArmy());
+            prediction = attackingArmy.predictFightAgainst(agentWithData.enemyAwareness().getOverallEnemyArmy());
             boolean shouldCancelAttack = false;
             boolean shouldExploreMap = false;
-            if (agentWithData.enemyAwareness().isMyEconomyStronger()) {
+            if (strongerEconomy) {
                 // If we have a stronger economy, we're more willing to take stable fights.
-                shouldCancelAttack = predictedFightPerformance != FightPerformance.WINNING && predictedFightPerformance != FightPerformance.STABLE;
-                shouldExploreMap = predictedFightPerformance != FightPerformance.BADLY_LOSING;
+                shouldCancelAttack = prediction != FightPerformance.WINNING && prediction != FightPerformance.STABLE;
+                shouldExploreMap = prediction != FightPerformance.BADLY_LOSING;
             } else {
-                shouldCancelAttack = predictedFightPerformance != FightPerformance.WINNING;
+                shouldCancelAttack = prediction != FightPerformance.WINNING;
                 shouldExploreMap = false;
             }
+            reason = "Attack nearby enemy";
             if (shouldCancelAttack ||
                     attackPosition.isEmpty()) {
+                reason = shouldCancelAttack ? "Unfavourable fight" : "No enemy target";
                 if (shouldExploreMap) {
                     // In this case, try to find a non-controlled region next to ours.
                     Optional<RegionData> uncontrolledBorderRegion = findNeutralBorderRegion(agentWithData.mapAwareness());
                     attackPosition = uncontrolledBorderRegion
                             .map(RegionData::region)
                             .map(Region::centrePoint);
+                    reason += attackPosition.isPresent() ? ", explore border" : ", no border to explore";
                 } else {
                     // We shouldn't even explore, just camp at home.
                     attackPosition = Optional.empty();
@@ -321,6 +325,7 @@ public class TerranFightManagerImpl implements FightManager, ArmyTaskListener {
             harassPosition = agentWithData.mapAwareness().getNextScoutTarget();
             if (attackPosition.isEmpty()) {
                 attackPosition = defenceRetreatPosition;
+                reason += ", fall back to defence";
             }
         }
 
@@ -339,7 +344,22 @@ public class TerranFightManagerImpl implements FightManager, ArmyTaskListener {
 
         // periodically push units from the reserve army to the main army, as long as the defence army doesn't need
         // additional units.
-        if (!defenceNeedsAssistance && (reserveArmy.getSize()) >= getTargetMarines() && canAttack) {
+        int reinforcementThreshold = getTargetMarines();
+        boolean reinforce = !defenceNeedsAssistance && reserveArmy.getSize() >= reinforcementThreshold && canAttack;
+        if (AIDebug.INSTANCE.enabled()) {
+            AIDebug.INSTANCE.set("targeting", Map.of(
+                    "gameLoop", agent.observation().getGameLoop(),
+                    "reason", reason,
+                    "target", attackPosition.map(p -> List.of(p.getX(), p.getY())).orElse(List.of()),
+                    "evaluatedArmy", defenceNeedsAssistance ? "Reserve" : "Attack",
+                    "prediction", prediction,
+                    "strongerEconomy", strongerEconomy,
+                    "canAttack", canAttack,
+                    "reserveSize", reserveArmy.getSize(),
+                    "reinforcementThreshold", reinforcementThreshold,
+                    "reinforce", reinforce));
+        }
+        if (reinforce) {
             reinforceAttackingArmy();
         }
     }

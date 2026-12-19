@@ -3,12 +3,14 @@ package com.supalosa.bot;
 import com.github.ocraft.s2client.protocol.data.Abilities;
 import com.github.ocraft.s2client.protocol.data.Units;
 import com.supalosa.bot.awareness.Army;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.production.ImmutableUnitTypeRequest;
 import com.supalosa.bot.production.UnitTypeRequest;
 import com.supalosa.bot.task.army.ArmyTask;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class TerranBioCompositionChooser implements CompositionChooser {
 
@@ -153,6 +155,11 @@ public class TerranBioCompositionChooser implements CompositionChooser {
             );
         }
         desiredComposition = result;
+        if (AIDebug.INSTANCE.enabled()) {
+            AIDebug.INSTANCE.set("estimatedEnemyComposition", enemyArmy.composition());
+            AIDebug.INSTANCE.set("desiredComposition", result.stream().collect(Collectors.toMap(
+                    request -> request.unitType().toString(), UnitTypeRequest::amount)));
+        }
     }
 
     @Override

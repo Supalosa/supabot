@@ -54,7 +54,8 @@ module-relative paths. When running those tests directly in an IDE, use
 ## Local play and ladder packaging
 
 - Run `com.supalosa.Main` from `supabot-bio` for a debug match against the
-  Blizzard AI. It requires StarCraft II and `2000AtmospheresAIE.SC2Map`.
+  Blizzard AI. It picks a random map from `Main.LADDER_MAPS` on each launch.
+  Install all seven files in StarCraft II's `Maps` directory.
 - The ladder entry point is `com.supalosa.LadderMain`. Keep it headless with
   `NoOpDebugTarget`.
 - For a ladder ZIP, place `supabot-bio/build/libs/supabot.jar` and the repository

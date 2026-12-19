@@ -16,6 +16,7 @@ import com.supalosa.bot.analysis.AnalysisResults;
 import com.supalosa.bot.awareness.*;
 import com.supalosa.bot.builds.terran.TerranBioBuild;
 import com.supalosa.bot.builds.terran.ThreeRaxStimCombatConcussivePush;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.debug.DebugTarget;
 import com.supalosa.bot.engagement.TerranBioThreatCalculator;
 import com.supalosa.bot.engagement.ThreatCalculator;
@@ -56,10 +57,12 @@ public class SupaBot extends AgentWithData {
     private Multimap<Integer, Supplier<Task>> singletonTasksToDispatch = ArrayListMultimap.create();
 
     private final DebugTarget debugTarget;
+    private final boolean recordGame;
     private StrategyTask strategyTask = new TerranStrategyTask();
 
     public SupaBot(boolean isDebug, DebugTarget debugTarget) {
         this.isDebug = isDebug;
+        this.recordGame = isDebug;
         ThreatCalculator threatCalculator = new TerranBioThreatCalculator();
         this.taskManager = new TaskManagerImpl();
         this.fightManager = new TerranFightManagerImpl(this,
@@ -79,8 +82,10 @@ public class SupaBot extends AgentWithData {
 
     @Override
     public void onGameEnd() {
+        AIDebug.INSTANCE.flush(observation().getGameLoop());
+        AIDebug.INSTANCE.close();
         this.debugTarget.stop();
-        if (this.isDebug) {
+        if (recordGame || isDebug) {
             try {
                 control().saveReplay(Path.of("LatestReplay.SC2Replay"));
             } catch (IOException e) {
@@ -91,6 +96,13 @@ public class SupaBot extends AgentWithData {
 
     @Override
     public void onGameStart() {
+        if (recordGame) {
+            AIDebug.INSTANCE.start(Path.of("LatestReplay.decisions.jsonl"),
+                    Long.getLong("supabot.debugInterval", 10L));
+            AIDebug.INSTANCE.set("map", observation().getGameInfo().getMapName());
+            AIDebug.INSTANCE.set("player", observation().getPlayerId());
+            AIDebug.INSTANCE.flush(observation().getGameLoop());
+        }
         this.debugTarget.initialise(this);
         this.unitTypeData = observation().getUnitTypeData(true);
         mapAnalysis = observation().getGameInfo(true).getStartRaw().map(startRaw -> AnalyseMap.analyse(
@@ -192,6 +204,7 @@ public class SupaBot extends AgentWithData {
 
             debug().sendDebug();
         }
+        AIDebug.INSTANCE.flushIfDue(observation().getGameLoop());
     }
 
     private void dispatchTaskOnce(int atSupply, Supplier<Task> task) {

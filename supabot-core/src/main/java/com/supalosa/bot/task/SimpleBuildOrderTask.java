@@ -19,6 +19,7 @@ import com.supalosa.bot.builds.BuildOrder;
 import com.supalosa.bot.builds.BuildOrderOutput;
 import com.supalosa.bot.builds.SimpleBuildOrder;
 import com.supalosa.bot.builds.SimpleBuildOrderStage;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.placement.PlacementRules;
 import com.supalosa.bot.task.message.TaskMessage;
 import com.supalosa.bot.task.message.TaskPromise;
@@ -78,10 +79,15 @@ public class SimpleBuildOrderTask extends BaseTask {
 
         Map<Ability, Integer> expectedParallelAbilities = computeExpectedParallelAbilities(outputs);
         this.lastOutput = outputs;
+        if (AIDebug.INSTANCE.enabled()) {
+            AIDebug.INSTANCE.set("build", currentBuildOrder.getDebugText());
+            AIDebug.INSTANCE.set("productionGoals", expectedParallelAbilities);
+        }
 
         // Dispatch any outputs that aren't currently running.
         outputs.forEach(output -> {
             output.performAttack().ifPresent(doPerformAttack -> {
+                AIDebug.INSTANCE.set("lastBuildAttackOrder", Map.of("gameLoop", gameLoop, "attack", doPerformAttack));
                 agentWithData.fightManager().setCanAttack(doPerformAttack);
                 if (doPerformAttack) {
                     agentWithData.fightManager().reinforceAttackingArmy();
@@ -160,6 +166,9 @@ public class SimpleBuildOrderTask extends BaseTask {
                             })
                             .onFailure(result -> {
                                 if (!isComplete() && !output.repeat()) {
+                                    AIDebug.INSTANCE.set("lastConstructionFailure", Map.of(
+                                            "gameLoop", agentWithData.observation().getGameLoop(),
+                                            "ability", ability.toString()));
                                     announceFailure(agentWithData.actions());
                                     changeBuild();
                                     this.onFailure();

@@ -15,6 +15,7 @@ import com.supalosa.bot.analysis.Region;
 import com.supalosa.bot.awareness.Army;
 import com.supalosa.bot.awareness.MapAwareness;
 import com.supalosa.bot.awareness.RegionData;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.engagement.ThreatCalculator;
 import com.supalosa.bot.pathfinding.RegionGraphPath;
 import com.supalosa.bot.production.UnitRequester;
@@ -222,6 +223,7 @@ public abstract class DefaultArmyTask<A,D,R,I> extends DefaultTaskWithUnits impl
 
     protected void markComplete() {
         this.isComplete = true;
+        AIDebug.INSTANCE.remove(getKey());
     }
 
     @Override
@@ -430,6 +432,18 @@ public abstract class DefaultArmyTask<A,D,R,I> extends DefaultTaskWithUnits impl
             newAggressionState = handleState(behaviour.getIdleHandler(), allUnits, baseArgs);
         } else {
             throw new IllegalStateException("Invalid aggression state " + aggressionState);
+        }
+        if (AIDebug.INSTANCE.enabled() && !isComplete) {
+            AIDebug.INSTANCE.set(getKey(), Map.of(
+                    "gameLoop", agentWithData.observation().getGameLoop(),
+                    "state", newAggressionState,
+                    "units", allUnits.size(),
+                    "power", getPower(),
+                    "enemyThreat", virtualArmy.threat(),
+                    "prediction", predictedFightPerformance,
+                    "recentPerformance", currentFightPerformance,
+                    "target", targetPosition.map(p -> List.of(p.getX(), p.getY())).orElse(List.of()),
+                    "retreat", retreatPosition.map(p -> List.of(p.getX(), p.getY())).orElse(List.of())));
         }
         if (newAggressionState != aggressionState) {
             aggressionState = newAggressionState;

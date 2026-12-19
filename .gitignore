@@ -4,5 +4,10 @@
 build/
 .gradle
 .idea
+/.venv/
+__pycache__/
+*.SC2Replay
+*.state.jsonl.gz
+*.decisions.jsonl
 /*.bmp
 supabot-core/deployDestinations.gradle

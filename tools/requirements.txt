@@ -1,0 +1,4 @@
+mpyq==0.2.5
+protobuf==3.20.3
+s2clientprotocol==5.0.17.98745.0
+websocket-client==1.9.2

@@ -7,6 +7,7 @@ import com.github.ocraft.s2client.protocol.data.Units;
 import com.github.ocraft.s2client.protocol.spatial.Point2d;
 import com.supalosa.bot.AgentWithData;
 import com.supalosa.bot.analysis.Ramp;
+import com.supalosa.bot.debug.AIDebug;
 import com.supalosa.bot.strategy.Protoss2BaseGatewayRush;
 import com.supalosa.bot.strategy.StrategicObservation;
 import com.supalosa.bot.strategy.Zerg12PoolStrategicObservation;
@@ -42,6 +43,8 @@ public class TerranStrategyTask extends BaseTask implements StrategyTask {
                            "Tag:" + strategicObservation.getClass().getSimpleName(),
                            ActionChat.Channel.BROADCAST);
                    seenObservations.add(strategicObservation.getClass());
+                   AIDebug.INSTANCE.set("detectedStrategies", seenObservations.stream()
+                           .map(Class::getSimpleName).sorted().collect(Collectors.toList()));
                }
             });
 
